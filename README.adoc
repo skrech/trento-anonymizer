@@ -1,0 +1,23 @@
+= Anonymizer for Trento dump scenarios
+
+== Synopsis
+
+Small script to anonymize scenario dumps collected from
+customers. It's written in Clojure and expected to be run on Babashka
+runtime environment.
+
+== Usage
+
+Install https://babashka.org/[babashka]. Then, clone this repository
+and execute the script `anonyzmier` supplying it with path to the
+directory containing the prepared scenario dump:
+
+[source, console]
+----
+$ ./anonymizer [-d] <path-to-dump>
+----
+
+The anonymizer would backup the original files with suffix `.old` and
+create new files prefixed with newly generated `agent_id`. The content
+of the newly generated files would have that same `agent_id` replaced
+along with (potentially) other changes.

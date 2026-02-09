@@ -1,0 +1,71 @@
+#!/usr/bin/env bb
+
+(ns anonymizer
+  (:require [babashka.cli :as cli]
+            [babashka.fs :as fs]
+            [cheshire.core :as json]))
+
+(def cli-config
+  {:spec
+   {:dir {:desc "Directory containing the scenario dumps"
+          :alias :d
+          :validate fs/directory?}}
+   :args->opts [:dir]})
+
+(def uuid-regex #"(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+
+(defn get-files [dir]
+  (->> uuid-regex
+       (format "regex:%s.*")
+       (fs/match dir)
+       (map str)))
+
+(defn get-grouped-files [dir]
+  (->> dir
+       get-files
+       (group-by #(re-find uuid-regex %))))
+
+(defn rename-file-with-backup [file new-file]
+  (let [bkp-file (str file ".old")]
+    (fs/copy file bkp-file)
+    (fs/move file new-file)))
+
+(defn replace-agent-id [data new-uuid]
+  (assoc data :agent_id new-uuid))
+
+(defn do-anonymize-file [file new-uuid]
+  (-> file
+      slurp
+      (json/parse-string true)
+      (replace-agent-id new-uuid)
+      (json/generate-string {:pretty true})
+      (->> (spit file))))
+
+(defn anonymize-file [file old-uuid new-uuid]
+  (let [new-file (clojure.string/replace file old-uuid new-uuid)]
+    (rename-file-with-backup file new-file)
+    (do-anonymize-file new-file new-uuid)))
+
+(defn anonymize-group [uuid files]
+  (let [new-uuid (str (java.util.UUID/randomUUID))]
+    (doseq [file files]
+      (anonymize-file file uuid new-uuid))))
+
+(defn anonymize [{:keys [dir]}]
+  (doseq [[uuid files] (get-grouped-files dir)]
+    (anonymize-group uuid files)))
+
+(defn show-help [config]
+  (println "Anonymize Trento dump scenarios")
+  (println)
+  (println (cli/format-opts config))
+  (println))
+
+(defn -main [& args]
+  (let [opts (cli/parse-opts args cli-config)]
+    (if (or (:help opts) (:h opts))
+      (show-help cli-config)
+      (anonymize opts))))
+
+(when (= *file* (System/getProperty "babashka.file"))
+  (apply -main *command-line-args*))
