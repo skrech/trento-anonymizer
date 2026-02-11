@@ -3,7 +3,9 @@
 (ns anonymizer
   (:require [babashka.cli :as cli]
             [babashka.fs :as fs]
-            [cheshire.core :as json]))
+            [cheshire.core :as json]
+            [clj-yaml.core :as yaml]
+            [flatland.ordered.map :as omap]))
 
 (def cli-config
   {:spec
@@ -33,12 +35,22 @@
 (defn replace-agent-id [data new-uuid]
   (assoc data :agent_id new-uuid))
 
+(def ordering (into {} (map-indexed #(vector %2 %1)
+                                    [:discovery_type :agent_id :payload])))
+
+(defn reorder [coll]
+  (into (omap/ordered-map)
+        (sort-by #(get ordering (first %) (-> ordering count inc)) coll)))
+
 (defn do-anonymize-file [file new-uuid]
   (-> file
       slurp
-      (json/parse-string true)
+      ;; HACK: Use yaml to preserve order of items.
+      yaml/parse-string
       (replace-agent-id new-uuid)
-      (json/generate-string {:pretty true})
+      reorder
+      (json/generate-string {:pretty {:indent-arrays? true}})
+      (str "\n")
       (->> (spit file))))
 
 (defn anonymize-file [file old-uuid new-uuid]
